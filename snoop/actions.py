@@ -903,7 +903,9 @@ def providers_status() -> dict:
         "providers": {
             "ai": config.ai_provider() or "not configured",
             "ai_model": {"openai": config.openai_model, "anthropic": config.anthropic_model,
-                         "gemini": config.gemini_model}.get(config.ai_provider(), ""),
+                         "gemini": config.gemini_model, "ollama": config.ollama_model,
+                         }.get(config.ai_provider(), ""),
+            "ollama_base_url": config.ollama_base_url if config.ai_provider() == "ollama" else "",
             "reasoning_effort": config.reasoning_effort,
             "brave_search": "configured" if config.brave_search_key else "not configured",
             "google_via_serpapi": "configured" if config.serpapi_key else "not configured",

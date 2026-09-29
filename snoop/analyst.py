@@ -97,6 +97,31 @@ async def _call(prompt: str, system: str) -> str:
                     for c in data.get("candidates", [])
                     for p in c.get("content", {}).get("parts", [])
                 )
+        if provider == "ollama":
+            url = f"{config.ollama_base_url.rstrip('/')}/api/chat"
+            try:
+                async with session.post(
+                    url,
+                    allow_redirects=False,
+                    json={
+                        "model": config.ollama_model,
+                        "messages": [{"role": "system", "content": system},
+                                     {"role": "user", "content": prompt}],
+                        "stream": False,
+                        "format": "json",
+                        "options": {"temperature": 0},
+                    },
+                ) as response:
+                    data = await response.json()
+                    if response.status != 200:
+                        raise RuntimeError(f"Ollama HTTP {response.status}: {data.get('error', '')}")
+                    if data.get("error"):
+                        raise RuntimeError(f"Ollama error: {data['error']}")
+                    return data.get("message", {}).get("content", "") or ""
+            except (aiohttp.ClientConnectorError, aiohttp.ClientError) as exc:
+                raise RuntimeError(f"Ollama unreachable at {config.ollama_base_url}: {exc}") from exc
+            except TimeoutError as exc:
+                raise RuntimeError(f"Ollama timed out after {config.ai_timeout}s") from exc
     return ""
 
 

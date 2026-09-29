@@ -81,6 +81,8 @@ class Config:
     anthropic_model = _clean(os.getenv("CLAUDE_MODEL")) or "claude-3-5-sonnet-latest"
     gemini_key = _clean(os.getenv("GEMINI_API_KEY"))
     gemini_model = _clean(os.getenv("GEMINI_MODEL")) or "gemini-1.5-flash"
+    ollama_base_url = _clean(os.getenv("OLLAMA_BASE_URL")) or "http://localhost:11434"
+    ollama_model = _clean(os.getenv("OLLAMA_MODEL"))
     # --- enrichment keys ---
     hibp_key = _clean(os.getenv("HIBP_API_KEY"))
     github_token = _clean(os.getenv("GITHUB_TOKEN"))
@@ -129,6 +131,8 @@ class Config:
         self.reasoning_effort = _live_env_value("SNOOP_REASONING_EFFORT") or self.reasoning_effort
         self.anthropic_key = _live_env_value("CLAUDE_API_KEY", "ANTHROPIC_API_KEY")
         self.gemini_key = _live_env_value("GEMINI_API_KEY")
+        self.ollama_base_url = _live_env_value("OLLAMA_BASE_URL") or self.ollama_base_url
+        self.ollama_model = _live_env_value("OLLAMA_MODEL")
         self.hibp_key = _live_env_value("HIBP_API_KEY")
         self.github_token = _live_env_value("GITHUB_TOKEN")
         self.brave_search_key = _live_env_value("BRAVE_SEARCH_API_KEY")
@@ -140,7 +144,7 @@ class Config:
         if self.ai_provider_name:
             return self.ai_provider_name if {
                 "openai": self.openai_key, "anthropic": self.anthropic_key,
-                "gemini": self.gemini_key,
+                "gemini": self.gemini_key, "ollama": self.ollama_model,
             }.get(self.ai_provider_name) else None
         if self.openai_key:
             return "openai"
@@ -148,6 +152,8 @@ class Config:
             return "anthropic"
         if self.gemini_key:
             return "gemini"
+        if self.ollama_model:
+            return "ollama"
         return None
 
 
