@@ -39,7 +39,9 @@ def test_scenarios_and_graph():
         assert g["nodes"] and g["edges"]
         assert (await c.get("/api/graph/nope")).status == 404
         assert (await c.get("/api/graph/..%2Fx")).status == 404
-        assert (await c.get("/")).status == 200
+        page = await c.get("/")
+        assert page.status == 200
+        assert "Compare algorithms" in await page.text()
 
     run(go)
 
