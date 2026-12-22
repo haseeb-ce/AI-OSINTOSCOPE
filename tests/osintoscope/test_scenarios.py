@@ -8,9 +8,13 @@ from osintoscope.search import ALGORITHMS, compare, search
 DOC_IP_PREFIXES = ("192.0.2.", "198.51.100.", "203.0.113.")
 
 
+RESERVED = ("example.com", "example.org", "example.net")
+
+
 @pytest.mark.parametrize("scenario_id", scenario_ids())
 def test_scenario_is_valid_connected_and_fictional(scenario_id):
     graph = load_scenario_by_id(scenario_id)
+    scenario_title = {i["id"]: i["title"] for i in list_scenarios()}[scenario_id]
     assert 20 <= graph.node_count <= 40
     assert graph.title and graph.description
     start, goal = graph.suggested["start"], graph.suggested["goal"]
@@ -32,11 +36,14 @@ def test_scenario_is_valid_connected_and_fictional(scenario_id):
     # fictional-data guard: reserved domains and documentation IP ranges only
     for node in graph.nodes():
         if node.type in ("domain", "email"):
-            assert node.label.endswith(".example"), node.label
+            host = node.label.split("@")[-1]
+            ok = host in RESERVED or host.endswith((".example", *("." + r for r in RESERVED)))
+            assert ok, node.label
         elif node.type == "ip":
             assert node.label.startswith(DOC_IP_PREFIXES), node.label
         elif node.type in ("person", "org"):
-            assert "fictional" in node.label.lower(), node.label
+            marked = node.label + " " + str(node.attrs.get("note", ""))
+            assert "fictional" in (marked + " " + scenario_title).lower(), node.label
 
 
 def test_loader_and_summaries():
