@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSINTOSCOPE - algorithm comparison</title>
+<style>
+:root{
+  --bg:#f5f6f8;--panel:#fff;--ink:#1b1f24;--mute:#5d6673;--line:#d9dee5;
+  --accent:#0b5fff;--ok:#16794c;--warn:#b26a00;--bad:#b3261e;
+  --visit:#7aa7ff;--expand:#ffb84d;--prune:#b8bec7;--goal:#2fbf71;--path:#0b5fff;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#12151a;--panel:#1b2027;--ink:#e8ebf0;--mute:#9aa4b2;--line:#2c333d;
+  --accent:#6e9bff;--ok:#4ac98b;--warn:#f0a63c;--bad:#ff8a80;--path:#6e9bff}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:baseline;padding:.8rem 1rem;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:1.15rem;margin:0;letter-spacing:.04em}
+header small{color:var(--mute)}
+main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:1rem;padding:1rem;max-width:1500px;margin:auto}
+@media (max-width:980px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.9rem}
+h2{font-size:.95rem;margin:0 0 .6rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.7rem;margin-bottom:.8rem}
+label{display:block;font-size:.8rem;color:var(--mute);margin-bottom:.15rem}
+select,input[type=range],button{width:100%;font:inherit}
+select{padding:.35rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{padding:.45rem .7rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;width:auto}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+#graphwrap{position:relative}
+svg{width:100%;height:560px;display:block;background:var(--bg);border-radius:8px;border:1px solid var(--line)}
+.edge{stroke:var(--mute);fill:none}
+.edge.weak{stroke-dasharray:4 4;opacity:.35}
+.edge.path{stroke:var(--path);opacity:1;stroke-dasharray:none}
+.node circle{stroke:var(--ink);stroke-width:1;fill:var(--panel)}
+.node text{font-size:10px;fill:var(--ink);pointer-events:none;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+.node.visit circle{fill:var(--visit)}
+.node.expand circle{fill:var(--expand)}
+.node.prune circle{fill:var(--prune)}
+.node.goal circle{fill:var(--goal)}
+.node.onpath circle{stroke:var(--path);stroke-width:3.5}
+.node.start circle{stroke-width:3}
+.legend{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-size:.8rem;color:var(--mute);margin-top:.5rem}
+.sw{display:inline-block;width:.8rem;height:.8rem;border-radius:50%;border:1px solid var(--ink);vertical-align:-1px;margin-right:.25rem}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{padding:.35rem .4rem;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.pick{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+tbody tr{cursor:pointer}
+.best{color:var(--ok);font-weight:700}
+.tag{font-size:.72rem;padding:.05rem .4rem;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+#explain p{margin:.3rem 0}
+ol.steps{padding-left:1.2rem;margin:.3rem 0}
+.mute{color:var(--mute)}
+.err{color:var(--bad)}
+.evid{font-size:.8rem;color:var(--mute);margin:0 0 .3rem}
+input[type=range]{padding:0}
+.tabs{display:flex;gap:.3rem;margin-bottom:.6rem}
+.tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:.15rem .8rem;font-size:.85rem;margin:.3rem 0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;word-break:break-word}
+.bar{height:.9rem;border-radius:99px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%}
+.lvl-low{background:var(--ok)}.lvl-medium{background:var(--warn)}.lvl-high,.lvl-critical{background:var(--bad)}
+.card{border:1px solid var(--line);border-radius:8px;padding:.5rem .6rem;margin:.4rem 0;font-size:.85rem}
+.warnbox{border-left:4px solid var(--warn);padding:.3rem .6rem;margin:.5rem 0;font-size:.85rem;background:color-mix(in srgb,var(--warn) 10%,transparent)}
+a.lnk{color:var(--accent);cursor:pointer;text-decoration:underline}
+.hit{stroke:transparent;stroke-width:12;fill:none;cursor:pointer}
+.node{cursor:pointer}
+.node.sel circle{stroke:var(--accent);stroke-width:4}
+footer{padding:1rem;text-align:center;color:var(--mute);font-size:.8rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>OSINTOSCOPE</h1>
+  <small>AI search algorithms on an investigation graph &middot; fictional demo data only</small>
+</header>
+
+<main>
+  <section>
+    <h2>Investigation graph</h2>
+    <div class="controls">
+      <div><label for="scenario">Scenario</label><select id="scenario"></select></div>
+      <div><label for="start">Start</label><select id="start"></select></div>
+      <div><label for="goal">Goal</label><select id="goal"></select></div>
+      <div><label for="depth">Max hops: <b id="depthv">6</b></label><input id="depth" type="range" min="1" max="10" value="6"></div>
+      <div><label for="conf">Ignore links below confidence: <b id="confv">0.00</b></label><input id="conf" type="range" min="0" max="0.9" step="0.05" value="0"></div>
+      <div><label><input id="expo" type="checkbox"> add simulated breach exposure</label><button class="primary" id="run" style="margin-top:.35rem">Compare algorithms</button></div>
+    </div>
+    <div id="graphwrap"><svg id="svg" role="img" aria-label="Investigation graph"></svg></div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--visit)"></i>discovered</span>
+      <span><i class="sw" style="background:var(--expand)"></i>expanded</span>
+      <span><i class="sw" style="background:var(--prune)"></i>pruned</span>
+      <span><i class="sw" style="background:var(--goal)"></i>goal reached</span>
+      <span><i class="sw" style="background:var(--panel);border-color:var(--path);border-width:3px"></i>on final path</span>
+      <span>dashed = below confidence filter &middot; thicker line = stronger link</span>
+    </div>
+    <div class="row" style="margin-top:.7rem">
+      <button id="reset">&#9198; Reset</button>
+      <button id="step">Step</button>
+      <button id="play">&#9654; Play</button>
+      <button id="end">Show result</button>
+      <label style="margin:0;min-width:8rem">Speed <input id="speed" type="range" min="1" max="10" value="5"></label>
+      <span id="stepinfo" class="mute"></span>
+    </div>
+  </section>
+
+  <div style="display:grid;gap:1rem;align-content:start">
+    <section>
+      <h2>Results</h2>
+      <div id="msg" class="mute">Choose a scenario and press Compare algorithms.</div>
+      <table id="tbl" hidden>
+        <thead><tr><th>Algorithm</th><th class="n">Hops</th><th class="n">Confidence</th><th class="n">Expanded</th><th class="n">Frontier</th><th class="n">ms</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="mute" style="font-size:.8rem;margin-bottom:0">Click a row to see that algorithm's path and replay its search.</p>
+    </section>
+    <section id="explain">
+      <h2>What this algorithm did</h2>
+      <div id="explaintxt" class="mute">Nothing selected yet.</div>
+    </section>
+    <section id="details">
+      <h2>Details</h2>
+      <div class="tabs">
+        <button data-tab="evidence" class="on">Evidence</button>
+        <button data-tab="exposure">Exposure</button>
+        <button data-tab="photo">Photo</button>
+      </div>
+      <div id="tab-evidence"><span class="mute">Click a node or a link in the graph to see its evidence.</span></div>
+      <div id="tab-exposure" hidden></div>
+      <div id="tab-photo" hidden></div>
+    </section>
+  </div>
+</main>
+<footer>Based on SNOOP by whoamitang (MIT) &middot; OSINTOSCOPE comparison page &middot; all data is fictional or simulated &middot; no live lookups</footer>
+
+<script>
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const $ = (id) => document.getElementById(id);
+const TYPE_COLOR = {handle:"#7b5cff",domain:"#0b8f8f",ip:"#c2410c",email:"#b45309",person:"#be185d",
+  image:"#4d7c0f",org:"#475569",location:"#0369a1",breach:"#b3261e"};
+let algoInfo = {}, graph = null, results = [], picked = null, timer = null, stepIdx = 0, pos = {};
+let nodeEls = {}, edgeEls = {};
+
+function el(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) e[k] = attrs[k];
+  for (const kid of kids) e.append(kid);
+  return e;
+}
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : undefined);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ("request failed (" + r.status + ")"));
+  return data;
+}
+const labelOf = (id) => (graph.nodes.find((n) => n.id === id) || {label:id}).label;
+
+// ---------- layout: small force-directed (Fruchterman-Reingold), deterministic ----------
+function layout(nodes, edges, W, H) {
+  const n = nodes.length, p = {};
+  nodes.forEach((nd, i) => {
+    const a = (2 * Math.PI * i) / n, r = Math.min(W, H) * 0.35;
+    p[nd.id] = {x: W / 2 + r * Math.cos(a), y: H / 2 + r * Math.sin(a)};
+  });
+  const k = Math.sqrt((W * H) / n) * 0.8;
+  for (let it = 0; it < 400; it++) {
+    const t = (1 - it / 400) * k * 0.5, d = {};
+    nodes.forEach((a) => (d[a.id] = {x: 0, y: 0}));
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = nodes[i].id, b = nodes[j].id;
+      let dx = p[a].x - p[b].x, dy = p[a].y - p[b].y, dist = Math.hypot(dx, dy) || 0.01;
+      const f = (k * k) / dist; dx /= dist; dy /= dist;
+      d[a].x += dx * f; d[a].y += dy * f; d[b].x -= dx * f; d[b].y -= dy * f;
+    }
+    edges.forEach((e) => {
+      const a = e.source, b = e.target;
+      let dx = p[a].x - p[b].x, dy = p[a].y - p[b].y, dist = Math.hypot(dx, dy) || 0.01;
+      const f = (dist * dist) / k * (0.5 + e.confidence); dx /= dist; dy /= dist;
+      d[a].x -= dx * f; d[a].y -= dy * f; d[b].x += dx * f; d[b].y += dy * f;
+    });
+    nodes.forEach((nd) => {
+      const v = d[nd.id], m = Math.hypot(v.x, v.y) || 0.01, s = Math.min(m, t) / m;
+      p[nd.id].x = Math.min(W - 130, Math.max(25, p[nd.id].x + v.x * s));
+      p[nd.id].y = Math.min(H - 25, Math.max(25, p[nd.id].y + v.y * s));
+    });
+  }
+  return p;
+}
+
+function drawGraph() {
+  const svg = $("svg");
+  svg.replaceChildren();
+  const W = svg.clientWidth || 800, H = svg.clientHeight || 560;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  pos = layout(graph.nodes, graph.edges, W, H);
+  nodeEls = {}; edgeEls = {};
+  const eg = el("g"), ng = el("g");
+  graph.edges.forEach((e) => {
+    const l = el("line", {class: "edge", x1: pos[e.source].x, y1: pos[e.source].y, x2: pos[e.target].x, y2: pos[e.target].y,
+      "stroke-width": 0.8 + 3.2 * e.confidence});
+    const tip = el("title", {}, `${e.kind} \u00b7 confidence ${e.confidence}\n` + (e.evidence || []).map((x) => x.label).join("; "));
+    l.append(tip); eg.append(l); edgeEls[e.id] = l;
+    const hit = el("line", {class: "hit", x1: pos[e.source].x, y1: pos[e.source].y, x2: pos[e.target].x, y2: pos[e.target].y});
+    hit.onclick = () => showEdge(e); eg.append(hit);
+  });
+  graph.nodes.forEach((nd) => {
+    const g = el("g", {class: "node", transform: `translate(${pos[nd.id].x},${pos[nd.id].y})`});
+    g.append(el("circle", {r: 9, style: `stroke:${TYPE_COLOR[nd.type] || "#888"}`}));
+    g.append(el("text", {x: 12, y: 4}, nd.label.length > 26 ? nd.label.slice(0, 25) + "\u2026" : nd.label));
+    g.append(el("title", {}, `${nd.type}: ${nd.label}`));
+    g.onclick = () => showNode(nd.id);
+    ng.append(g); nodeEls[nd.id] = g;
+  });
+  svg.append(eg, ng);
+  markEndpoints(); applyFilter();
+}
+function markEndpoints() {
+  Object.values(nodeEls).forEach((g) => g.classList.remove("start"));
+  const s = nodeEls[$("start").value]; if (s) s.classList.add("start");
+}
+function applyFilter() {
+  const c = parseFloat($("conf").value);
+  graph.edges.forEach((e) => edgeEls[e.id].classList.toggle("weak", e.confidence < c));
+}
+
+// ---------- scenario loading ----------
+async function loadScenario(id) {
+  stopPlay(); results = []; picked = null;
+  $("tbl").hidden = true; $("msg").textContent = "Choose settings and press Compare algorithms.";
+  $("explaintxt").textContent = "Nothing selected yet.";
+  graph = await api("/api/graph/" + encodeURIComponent(id));
+  $("tab-evidence").textContent = "Click a node or a link in the graph to see its evidence.";
+  if (!$("tab-exposure").hidden) loadExposure();
+  for (const sel of [$("start"), $("goal")]) {
+    sel.replaceChildren();
+    graph.nodes.forEach((n) => sel.append(h("option", {value: n.id, textContent: `${n.label} (${n.type})`})));
+  }
+  $("start").value = graph.suggested.start; $("goal").value = graph.suggested.goal;
+  drawGraph();
+}
+
+function resetColors() {
+  Object.values(nodeEls).forEach((g) => g.classList.remove("visit", "expand", "prune", "goal", "onpath"));
+  Object.values(edgeEls).forEach((l) => l.classList.remove("path"));
+}
+function showPath(r) {
+  r.path.forEach((id) => nodeEls[id] && nodeEls[id].classList.add("onpath"));
+  r.edges.forEach((id) => edgeEls[id] && edgeEls[id].classList.add("path"));
+}
+
+// ---------- playback of a trace ----------
+function applyEvent(ev) {
+  const g = nodeEls[ev.node]; if (!g) return;
+  if (ev.event === "visit") { if (!g.classList.contains("expand")) { g.classList.remove("prune"); g.classList.add("visit"); } }
+  else if (ev.event === "expand") { g.classList.remove("visit", "prune"); g.classList.add("expand"); }
+  else if (ev.event === "prune") { if (!g.classList.contains("expand")) { g.classList.remove("visit"); g.classList.add("prune"); } }
+  else if (ev.event === "goal") { g.classList.remove("visit", "expand", "prune"); g.classList.add("goal"); }
+}
+function renderTo(n) {
+  const r = picked; if (!r) return;
+  resetColors(); stepIdx = Math.max(0, Math.min(n, r.trace.length));
+  for (let i = 0; i < stepIdx; i++) applyEvent(r.trace[i]);
+  const done = stepIdx >= r.trace.length;
+  if (done) showPath(r);
+  const ev = r.trace[stepIdx - 1];
+  $("stepinfo").textContent = r.trace.length
+    ? `step ${stepIdx}/${r.trace.length}` + (ev ? ` \u2013 ${ev.event} ${labelOf(ev.node)} (depth ${ev.depth})` : "") : "no trace";
+  $("step").disabled = $("play").disabled = done;
+}
+function stopPlay() { if (timer) { clearInterval(timer); timer = null; } $("play").textContent = "\u25B6 Play"; }
+function togglePlay() {
+  if (timer) return stopPlay();
+  if (!picked) return;
+  if (stepIdx >= picked.trace.length) renderTo(0);
+  $("play").textContent = "\u23F8 Pause";
+  timer = setInterval(() => {
+    renderTo(stepIdx + 1);
+    if (stepIdx >= picked.trace.length) stopPlay();
+  }, 1100 - parseInt($("speed").value, 10) * 100);
+}
+
+// ---------- results table + explanation ----------
+function renderTable() {
+  const body = $("tbl").tBodies[0]; body.replaceChildren();
+  const found = results.filter((r) => r.found);
+  const bestConf = found.length ? Math.max(...found.map((r) => r.path_confidence)) : null;
+  const fewest = found.length ? Math.min(...found.map((r) => r.hops)) : null;
+  results.forEach((r) => {
+    const tr = h("tr", {});
+    tr.dataset.algo = r.algo;
+    tr.append(h("td", {textContent: (algoInfo[r.algo] || {label: r.algo}).label}));
+    tr.append(h("td", {className: "n" + (r.found && r.hops === fewest ? " best" : ""), textContent: r.found ? r.hops : "\u2013"}));
+    tr.append(h("td", {className: "n" + (r.found && r.path_confidence === bestConf ? " best" : ""), textContent: r.found ? r.path_confidence.toFixed(3) : "no path"}));
+    tr.append(h("td", {className: "n", textContent: r.nodes_expanded}));
+    tr.append(h("td", {className: "n", textContent: r.max_frontier}));
+    tr.append(h("td", {className: "n", textContent: r.time_ms.toFixed(2)}));
+    tr.onclick = () => pick(r.algo);
+    body.append(tr);
+  });
+  $("tbl").hidden = false;
+}
+function pick(algo) {
+  stopPlay(); picked = results.find((r) => r.algo === algo);
+  [...$("tbl").tBodies[0].rows].forEach((tr) => tr.classList.toggle("pick", tr.dataset.algo === algo));
+  explain(picked); renderTo(picked.trace.length);
+}
+function explain(r) {
+  const box = $("explaintxt"); box.replaceChildren();
+  const info = algoInfo[r.algo] || {label: r.algo, idea: "", guarantee: ""};
+  box.append(h("p", {}, h("b", {textContent: info.label}), " ", h("span", {className: "tag", textContent: info.guarantee})));
+  box.append(h("p", {className: "mute", textContent: info.idea}));
+  if (!r.found) {
+    box.append(h("p", {className: "err", textContent: "No path found within the current hop limit and confidence filter. Try a larger hop limit or a lower filter."}));
+    return;
+  }
+  box.append(h("p", {textContent: `Path: ${r.hops} hops, combined confidence ${(r.path_confidence * 100).toFixed(1)}% (product of link confidences).`}));
+  const ol = h("ol", {className: "steps"});
+  r.edges.forEach((eid, i) => {
+    const e = graph.edges.find((x) => x.id === eid);
+    const ev = (e && e.evidence && e.evidence[0]) ? e.evidence[0].label : "";
+    ol.append(h("li", {textContent: `${labelOf(r.path[i])} \u2192 ${labelOf(r.path[i + 1])}  [${e ? e.kind : "?"}, ${e ? e.confidence : "?"}]${ev ? " \u2013 " + ev : ""}`}));
+  });
+  box.append(ol);
+  const best = results.filter((x) => x.found).reduce((a, b) => (b.path_confidence > a.path_confidence ? b : a), r);
+  if (best.algo !== r.algo && best.path_confidence > r.path_confidence)
+    box.append(h("p", {className: "evid", textContent: `Note: ${(algoInfo[best.algo] || {label: best.algo}).label} found a more reliable path (${(best.path_confidence * 100).toFixed(1)}%) because it weighs link strength, not just hop count or order.`}));
+}
+
+async function run() {
+  stopPlay(); $("msg").textContent = "Running\u2026"; $("msg").className = "mute";
+  try {
+    results = await api("/api/compare", {
+      scenario: $("scenario").value, start: $("start").value, goal: $("goal").value,
+      max_depth: parseInt($("depth").value, 10), min_conf: parseFloat($("conf").value), exposure: $("expo").checked,
+    });
+    if ($("expo").checked) { // exposure adds simulated breach nodes; reload them into the drawing
+      const withExp = await api("/api/exposure/" + encodeURIComponent($("scenario").value));
+      const add = withExp.graph_additions || {nodes: [], edges: []};
+      const have = new Set(graph.nodes.map((n) => n.id));
+      if (add.nodes.some((n) => !have.has(n.id))) {
+        graph.nodes = graph.nodes.concat(add.nodes.filter((n) => !have.has(n.id)));
+        const eh = new Set(graph.edges.map((e) => e.id));
+        graph.edges = graph.edges.concat(add.edges.filter((e) => !eh.has(e.id)));
+        drawGraph();
+      }
+    }
+    $("msg").textContent = `Compared ${results.length} algorithms on ${graph.nodes.length} nodes / ${graph.edges.length} links.`;
+    renderTable(); pick(results.find((r) => r.algo === "ucs") ? "ucs" : results[0].algo);
+  } catch (e) { $("msg").textContent = e.message; $("msg").className = "err"; }
+}
+
+
+// ---------- details: evidence / exposure / photo ----------
+function tab(name) {
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  for (const t of ["evidence", "exposure", "photo"]) $("tab-" + t).hidden = t !== name;
+}
+function kv(obj) {
+  const dl = h("dl", {className: "kv"});
+  for (const k in obj) { dl.append(h("dt", {textContent: k}), h("dd", {textContent: typeof obj[k] === "object" ? JSON.stringify(obj[k]) : String(obj[k])})); }
+  return dl;
+}
+function evidenceList(list) {
+  const box = h("div", {});
+  (list || []).forEach((ev) => box.append(h("div", {className: "card"}, h("b", {textContent: ev.label || "evidence"}),
+    h("div", {textContent: ev.detail || ""}), h("div", {className: "mute", textContent: "source: " + (ev.source || "unknown")}))));
+  if (!(list || []).length) box.append(h("span", {className: "mute", textContent: "No evidence recorded."}));
+  return box;
+}
+function selectGraphItem(nodeId) {
+  Object.values(nodeEls).forEach((g) => g.classList.remove("sel"));
+  if (nodeId && nodeEls[nodeId]) nodeEls[nodeId].classList.add("sel");
+}
+function showEdge(e) {
+  tab("evidence"); selectGraphItem(null);
+  const box = $("tab-evidence"); box.replaceChildren();
+  box.append(h("p", {}, h("b", {textContent: `${labelOf(e.source)} \u2194 ${labelOf(e.target)}`})));
+  box.append(kv({"link type": e.kind, confidence: e.confidence, "cost (-ln conf)": (-Math.log(e.confidence)).toFixed(3)}));
+  box.append(evidenceList(e.evidence));
+}
+function showNode(id) {
+  tab("evidence"); selectGraphItem(id);
+  const n = graph.nodes.find((x) => x.id === id), box = $("tab-evidence"); box.replaceChildren();
+  box.append(h("p", {}, h("b", {textContent: n.label}), " ", h("span", {className: "tag", textContent: n.type})));
+  if (n.attrs && Object.keys(n.attrs).length) box.append(kv(n.attrs));
+  const links = graph.edges.filter((e) => e.source === id || e.target === id);
+  box.append(h("p", {className: "mute", textContent: `${links.length} link(s):`}));
+  links.forEach((e) => {
+    const other = e.source === id ? e.target : e.source;
+    const a = h("a", {className: "lnk", textContent: `${labelOf(other)}`});
+    a.onclick = () => showEdge(e);
+    box.append(h("div", {className: "evid"}, a, ` \u2013 ${e.kind}, confidence ${e.confidence}`));
+  });
+}
+
+async function loadExposure() {
+  const box = $("tab-exposure"); box.replaceChildren(h("span", {className: "mute", textContent: "Checking the simulated dataset\u2026"}));
+  try {
+    const r = await api("/api/exposure/" + encodeURIComponent($("scenario").value));
+    box.replaceChildren();
+    box.append(h("div", {className: "warnbox", textContent: r.dataset.notice}));
+    box.append(h("p", {}, h("b", {textContent: `Exposure score ${r.score}/100 \u2013 ${r.level}`})));
+    const bar = h("div", {className: "bar"}); const fill = h("i", {className: "lvl-" + r.level}); fill.style.width = r.score + "%"; bar.append(fill);
+    box.append(bar);
+    box.append(h("p", {className: "mute", textContent: `Checked ${Object.entries(r.indicators).map(([k, v]) => v + " " + k + (v === 1 ? "" : "s")).join(", ")} against ${r.dataset.sources} simulated sources.`}));
+    r.findings.forEach((f) => {
+      const c = h("div", {className: "card"});
+      c.append(h("b", {textContent: f.indicator}), " ", h("span", {className: "tag", textContent: f.match + (f.possible ? " (possible)" : "")}));
+      c.append(h("div", {textContent: `${f.source_name} \u00b7 ${f.date} \u00b7 severity ${f.severity}/5 \u00b7 confidence ${f.confidence}`}));
+      c.append(h("div", {className: "mute", textContent: "fields listed: " + f.data_classes.join(", ")}));
+      box.append(c);
+    });
+    if (!r.findings.length) box.append(h("p", {textContent: "No matches in the simulated dataset."}));
+    box.append(h("h2", {textContent: "What to do", style: "margin-top:.8rem"}));
+    const ul = h("ul", {}); r.recommendations.forEach((t) => ul.append(h("li", {textContent: t}))); box.append(ul);
+    box.append(h("p", {className: "mute", textContent: r.disclaimer}));
+  } catch (e) { box.replaceChildren(h("span", {className: "err", textContent: e.message})); }
+}
+
+function drawMap(loc) {
+  const W = 360, H = 180, svg = el("svg", {viewBox: `0 0 ${W} ${H}`, style: "height:auto;max-height:200px"});
+  svg.append(el("rect", {x: 0, y: 0, width: W, height: H, fill: "none"}));
+  for (let lon = -180; lon <= 180; lon += 30) { const x = (lon + 180) / 360 * W; svg.append(el("line", {x1: x, y1: 0, x2: x, y2: H, stroke: "var(--line)"})); }
+  for (let lat = -90; lat <= 90; lat += 30) { const y = (90 - lat) / 180 * H; svg.append(el("line", {x1: 0, y1: y, x2: W, y2: y, stroke: "var(--line)"})); }
+  loc.forEach((l) => {
+    const x = (l.lon + 180) / 360 * W, y = (90 - l.lat) / 180 * H;
+    svg.append(el("circle", {cx: x, cy: y, r: 5, fill: "var(--bad)"}));
+    svg.append(el("text", {x: Math.min(x + 8, W - 70), y: y + 4, style: "font-size:10px;fill:var(--ink)"}, l.label));
+  });
+  return svg;
+}
+function renderPhoto(r) {
+  const box = $("tab-photo"); const out = h("div", {id: "photoout"}); box.querySelector("#photoout")?.remove();
+  out.append(h("p", {}, h("b", {textContent: r.filename}), " ", h("span", {className: "tag", textContent: r.format})));
+  r.warnings.forEach((w) => out.append(h("div", {className: "warnbox", textContent: w})));
+  const m = r.metadata, info = {};
+  if (m.camera) info.camera = Object.values(m.camera).filter(Boolean).join(" ");
+  if (r.warnings.length === 0) info.privacy = "no sensitive metadata found";
+  if (m.taken) info.taken = m.taken;
+  if (m.size) info.size = `${m.size.width} x ${m.size.height}`;
+  info["perceptual hash"] = r.hash.dhash || r.hash.note;
+  if (r.text && r.text.text) info["text in image"] = r.text.text; else if (r.text && !r.text.available) info.OCR = "not installed (optional)";
+  out.append(kv(info));
+  out.append(h("p", {}, h("b", {textContent: "Location candidates"})));
+  if (!r.locations.length) out.append(h("p", {className: "mute", textContent: "None found. No GPS metadata and no known place names in the text."}));
+  else {
+    r.locations.forEach((l) => out.append(h("div", {className: "card"}, h("b", {textContent: l.label}),
+      ` \u2013 ${l.source}, confidence ${l.confidence}`, h("div", {className: "mute", textContent: l.detail}))));
+    out.append(drawMap(r.locations));
+    out.append(h("p", {className: "mute", textContent: "Plain latitude/longitude plot (no map tiles are downloaded)."}));
+  }
+  out.append(h("p", {className: "mute", textContent: "No face recognition is performed. Candidates come only from metadata and place names."}));
+  box.append(out);
+}
+async function sendPhoto(blob, name) {
+  const box = $("tab-photo"); box.querySelector("#photoout")?.remove();
+  box.append(h("div", {id: "photoout", className: "mute", textContent: "Analysing\u2026"}));
+  try {
+    const fd = new FormData(); fd.append("file", blob, name);
+    const resp = await fetch("/api/image", {method: "POST", body: fd}), data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || "upload failed");
+    renderPhoto(data);
+  } catch (e) { box.querySelector("#photoout").replaceChildren(h("span", {className: "err", textContent: e.message})); }
+}
+function initPhotoTab() {
+  const box = $("tab-photo");
+  box.append(h("div", {className: "warnbox", textContent: "Use only your own photos or the fictional demo photo. Nothing is uploaded anywhere: the file goes to this program on your own computer."}));
+  const file = h("input", {type: "file", accept: "image/*"});
+  file.onchange = () => { if (file.files[0]) sendPhoto(file.files[0], file.files[0].name); };
+  const demo = h("button", {textContent: "Use fictional demo photo"});
+  demo.onclick = async () => { const r = await fetch("/api/demo-photo"); sendPhoto(await r.blob(), "demo.jpg"); };
+  box.append(h("div", {className: "row"}, file, demo));
+}
+
+// ---------- wiring ----------
+async function init() {
+  try {
+    algoInfo = await api("/api/algorithms");
+    const list = await api("/api/scenarios");
+    list.forEach((s) => $("scenario").append(h("option", {value: s.id, textContent: s.title})));
+    $("scenario").onchange = () => loadScenario($("scenario").value);
+    $("start").onchange = markEndpoints;
+    $("depth").oninput = () => ($("depthv").textContent = $("depth").value);
+    $("conf").oninput = () => { $("confv").textContent = parseFloat($("conf").value).toFixed(2); if (graph) applyFilter(); };
+    $("expo").onchange = () => loadScenario($("scenario").value);
+    $("run").onclick = run;
+    document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab(b.dataset.tab); if (b.dataset.tab === "exposure") loadExposure(); }));
+    initPhotoTab();
+    $("reset").onclick = () => { stopPlay(); renderTo(0); };
+    $("step").onclick = () => { stopPlay(); renderTo(stepIdx + 1); };
+    $("end").onclick = () => { stopPlay(); if (picked) renderTo(picked.trace.length); };
+    $("play").onclick = togglePlay;
+    $("speed").oninput = () => { if (timer) { stopPlay(); togglePlay(); } };
+    await loadScenario(list.find((s) => s.id === "fox_ring") ? "fox_ring" : list[0].id);
+    $("scenario").value = graph.id;
+  } catch (e) { $("msg").textContent = "Could not load: " + e.message; $("msg").className = "err"; }
+}
+init();
+</script>
+</body>
+</html>
