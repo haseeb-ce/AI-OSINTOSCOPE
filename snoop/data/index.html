@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SNOOP — case workbench</title>
+<title>OSINTOSCOPE — case workbench</title>
 <style>
   :root{
     --ink:#0f1012; --panel:#15171a; --panel2:#1b1e22; --raise:#21252a;
@@ -439,7 +439,7 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><b>SNOOP</b><span>case workbench</span></div>
+    <div class="brand"><b>OSINTOSCOPE</b><span>case workbench</span></div>
     <div class="topmeta">
       <div class="prov" id="providerStatus"></div>
       <select class="case-select" id="caseSelect" aria-label="Open a saved case"><option value="">Open case…</option></select>
@@ -454,7 +454,7 @@
       <span class="stats" id="caseStats"></span>
       <button class="tbtn" id="btnPause" type="button" hidden>Pause</button>
       <button class="tbtn" id="btnStop" type="button" hidden>Stop</button>
-      <button class="tbtn primary big" id="btnAgent" type="button" title="Let SNOOP continue: search, read, check accounts, and ask you when it is stuck">Keep investigating</button>
+      <button class="tbtn primary big" id="btnAgent" type="button" title="Let OSINTOSCOPE continue: search, read, check accounts, and ask you when it is stuck">Keep investigating</button>
     </div>
   </div>
 
@@ -492,7 +492,7 @@
 
     <section class="workspace" id="workspace" hidden>
       <aside class="pane activity">
-        <div class="panehead">What SNOOP is doing</div>
+        <div class="panehead">What OSINTOSCOPE is doing</div>
         <div class="log" id="feedList" aria-live="polite"></div>
         <span id="actCount" hidden></span>
       </aside>
@@ -815,7 +815,7 @@ function showWorkspace(){
   $("#hero").hidden = true;
   $("#workspace").hidden = false;
   $("#casebar").hidden = false; $("#composer").hidden = false;
-  document.title = "SNOOP — " + clean(state.case?.target || state.caseId || "");
+  document.title = "OSINTOSCOPE — " + clean(state.case?.target || state.caseId || "");
 }
 
 /* ---------------- helpers ---------------- */
@@ -960,7 +960,7 @@ function renderProfile(){
     const assist = q.manual_assist || q.source_url;
     const opts = [...new Map([...(q.options || []), "I don't know", "Skip"].map(o => [o.toLowerCase(), o])).values()];
     h += `<section class="ask">
-      <div class="head"><b>SNOOP needs your help</b><span class="qtimer" id="qTimer" aria-live="off"></span></div>
+      <div class="head"><b>OSINTOSCOPE needs your help</b><span class="qtimer" id="qTimer" aria-live="off"></span></div>
       <p class="q">${esc(q.text)}</p>
       ${q.source_url ? `<a class="open" href="${esc(q.source_url)}" target="_blank" rel="noopener noreferrer">Open ${esc(domain(q.source_url))} in a new tab</a>` : ""}
       <form id="answerForm">
@@ -973,7 +973,7 @@ function renderProfile(){
   }
 
   h += `<div class="pfhead"><p>Click a fact to see where it came from. Mark it <b style="color:var(--linked)">right</b> or
-      <b style="color:var(--excluded)">wrong</b> — SNOOP uses your answers to steer the search.</p>
+      <b style="color:var(--excluded)">wrong</b> — OSINTOSCOPE uses your answers to steer the search.</p>
     <div class="right">
       <button class="tbtn" type="button" data-cmd="profile --ai" ${state.aiReady ? "" : `disabled title="Add an AI key to .env to enable"`}>Find more with AI</button>
       <button class="tbtn" type="button" id="printBtn">Print</button></div></div>`;

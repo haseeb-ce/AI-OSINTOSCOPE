@@ -63,3 +63,9 @@ control loop for your newest case. `snoop web` opens the browser workspace at
 python -m ruff check snoop tests
 python -m pytest -q -p no:cacheprovider
 ```
+
+## OSINTOSCOPE
+AI Lab project. See docs/OSINTOSCOPE.md. Based on SNOOP by whoamitang (MIT).
+
+## OSINTOSCOPE
+AI Lab project. See docs/OSINTOSCOPE.md. Based on SNOOP by Haseeb Ur Rehman.

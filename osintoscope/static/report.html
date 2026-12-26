@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSINTOSCOPE - investigation report</title>
+<style>
+:root{--bg:#f5f6f8;--panel:#fff;--ink:#1b1f24;--mute:#5d6673;--line:#d9dee5;--ok:#16794c;--warn:#b26a00;--bad:#b3261e;--accent:#0b5fff}
+@media (prefers-color-scheme:dark){:root{--bg:#12151a;--panel:#1b2027;--ink:#e8ebf0;--mute:#9aa4b2;--line:#2c333d;--ok:#4ac98b;--warn:#f0a63c;--bad:#ff8a80;--accent:#6e9bff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:860px;margin:1rem auto;padding:1.2rem 1.5rem;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+h1{font-size:1.4rem;margin:.2rem 0}
+h2{font-size:1rem;margin:1.4rem 0 .4rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{padding:.35rem .5rem;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;padding:.15rem .7rem;border-radius:99px;color:#fff;font-weight:700}
+.verified{background:var(--ok)}.needs_review{background:var(--warn)}.rejected,.no_link_found{background:var(--bad)}
+.tag{font-size:.75rem;padding:.05rem .45rem;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.route{border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;margin:.5rem 0}
+.mute{color:var(--mute)}.err{color:var(--bad)}
+.note{border-left:4px solid var(--warn);padding:.4rem .7rem;background:color-mix(in srgb,var(--warn) 10%,transparent);margin-top:1.2rem;font-size:.88rem}
+.bar{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem}
+.bar a,.bar button{font:inherit;padding:.35rem .7rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-decoration:none;cursor:pointer}
+@media print{body{background:#fff;color:#000}main{border:0;margin:0;max-width:none}.bar{display:none}}
+</style>
+</head>
+<body>
+<main id="root"><p class="mute">Building report&hellip;</p></main>
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+const sid = q.get("scenario") || "fox_ring";
+function h(tag, attrs, ...kids) { const e = document.createElement(tag); for (const k in attrs || {}) e[k] = attrs[k]; kids.forEach((x) => e.append(x)); return e; }
+function pct(x) { return (x * 100).toFixed(1) + "%"; }
+const apiQuery = new URLSearchParams();
+for (const k of ["depth", "min_conf", "exposure", "start", "goal"]) if (q.get(k)) apiQuery.set(k, q.get(k));
+async function main() {
+  const root = document.getElementById("root");
+  try {
+    const resp = await fetch("/api/report/" + encodeURIComponent(sid) + "?" + apiQuery);
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || "could not build the report");
+    const r = data.report;
+    root.replaceChildren();
+    const md = "/api/report/" + encodeURIComponent(sid) + "?" + new URLSearchParams([...apiQuery, ["format", "md"]]);
+    const back = h("a", {href: "/", textContent: "\u2190 Comparison page"});
+    const print = h("button", {textContent: "Print / save as PDF"}); print.onclick = () => window.print();
+    root.append(h("div", {className: "bar"}, back, print, h("a", {href: md, textContent: "Download Markdown"})));
+    root.append(h("h1", {textContent: r.title}));
+    root.append(h("p", {}, h("span", {className: "badge " + r.verdict, textContent: r.verdict.replace("_", " ")}),
+      ` combined confidence ${pct(r.attribution_confidence)}` + (r.corroborated ? " \u00b7 corroborated by independent routes" : "")));
+    root.append(h("p", {textContent: r.summary}));
+    if (r.narrative) root.append(h("p", {className: "mute", textContent: r.narrative + " (reworded by an optional local model)"}));
+
+    if (r.best_route_steps.length) {
+      root.append(h("h2", {textContent: "Best route"}));
+      const ol = h("ol", {});
+      r.best_route_steps.forEach((s) => ol.append(h("li", {textContent: `${s.from} \u2192 ${s.to}  [${s.kind}, ${s.confidence}]  ${s.evidence.join("; ")}`})));
+      root.append(ol);
+    }
+    root.append(h("h2", {textContent: "Routes checked by the Verifier"}));
+    if (!r.routes.length) root.append(h("p", {className: "mute", textContent: "No route found within the limits."}));
+    r.routes.forEach((rt, i) => {
+      const box = h("div", {className: "route"});
+      box.append(h("b", {textContent: `Route ${i + 1}: `}), h("span", {className: "tag", textContent: rt.verdict.replace("_", " ")}), ` ${pct(rt.confidence)}, ${rt.hops} hops`);
+      box.append(h("div", {textContent: rt.path_labels.join(" \u2192 ")}));
+      if (rt.problems.length) { const ul = h("ul", {}); rt.problems.forEach((p) => ul.append(h("li", {textContent: p}))); box.append(ul); }
+      root.append(box);
+    });
+    root.append(h("h2", {textContent: "Algorithm comparison"}));
+    const t = h("table", {}); t.append(h("thead", {}, h("tr", {}, h("th", {textContent: "Algorithm"}), h("th", {className: "n", textContent: "Hops"}),
+      h("th", {className: "n", textContent: "Confidence"}), h("th", {className: "n", textContent: "Expanded"}), h("th", {className: "n", textContent: "Max frontier"}))));
+    const tb = h("tbody", {});
+    r.algorithm_comparison.forEach((c) => tb.append(h("tr", {}, h("td", {textContent: c.label}), h("td", {className: "n", textContent: c.found ? c.hops : "\u2013"}),
+      h("td", {className: "n", textContent: c.found ? c.confidence.toFixed(3) : "no path"}), h("td", {className: "n", textContent: c.expanded}), h("td", {className: "n", textContent: c.frontier}))));
+    t.append(tb); root.append(t);
+    root.append(h("p", {className: "mute", textContent: `Collected ${r.collected.nodes} entities and ${r.collected.edges} links (${Object.entries(r.collected.types).map(([k, v]) => v + " " + k).join(", ")}).`}));
+    if (r.exposure) {
+      root.append(h("h2", {textContent: "Exposure (simulated data)"}));
+      root.append(h("p", {textContent: `Score ${r.exposure.score}/100, ${r.exposure.level}, ${r.exposure.findings} finding(s) in the simulated dataset.`}));
+    }
+    root.append(h("h2", {textContent: "Agent log"}));
+    const log = h("ul", {className: "mute"});
+    data.log.forEach((m) => log.append(h("li", {textContent: `[${m.agent}] ${m.action}: ${m.detail}`})));
+    root.append(log);
+    root.append(h("h2", {textContent: "Limits"}));
+    const lim = h("ul", {}); r.limits.forEach((x) => lim.append(h("li", {textContent: x}))); root.append(lim);
+    root.append(h("div", {className: "note", textContent: r.ethics}));
+  } catch (e) { root.replaceChildren(h("p", {className: "err", textContent: e.message}), h("a", {href: "/", textContent: "Back"})); }
+}
+main();
+</script>
+</body>
+</html>

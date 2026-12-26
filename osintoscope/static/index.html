@@ -91,7 +91,7 @@ footer{padding:1rem;text-align:center;color:var(--mute);font-size:.8rem}
       <div><label for="goal">Goal</label><select id="goal"></select></div>
       <div><label for="depth">Max hops: <b id="depthv">6</b></label><input id="depth" type="range" min="1" max="10" value="6"></div>
       <div><label for="conf">Ignore links below confidence: <b id="confv">0.00</b></label><input id="conf" type="range" min="0" max="0.9" step="0.05" value="0"></div>
-      <div><label><input id="expo" type="checkbox"> add simulated breach exposure</label><button class="primary" id="run" style="margin-top:.35rem">Compare algorithms</button></div>
+      <div><label><input id="expo" type="checkbox"> add simulated breach exposure</label><div class="row" style="margin-top:.35rem"><button class="primary" id="run">Compare algorithms</button><button id="invest">Investigate (agents)</button></div></div>
     </div>
     <div id="graphwrap"><svg id="svg" role="img" aria-label="Investigation graph"></svg></div>
     <div class="legend">
@@ -125,6 +125,12 @@ footer{padding:1rem;text-align:center;color:var(--mute);font-size:.8rem}
     <section id="explain">
       <h2>What this algorithm did</h2>
       <div id="explaintxt" class="mute">Nothing selected yet.</div>
+    </section>
+    <section id="agentsec" hidden>
+      <h2>Agent log</h2>
+      <ol id="agentlog" class="steps"></ol>
+      <p id="agentverdict"></p>
+      <a id="reportlink" class="lnk" target="_blank" rel="noopener">Open full report</a>
     </section>
     <section id="details">
       <h2>Details</h2>
@@ -487,6 +493,34 @@ function initPhotoTab() {
   box.append(h("div", {className: "row"}, file, demo));
 }
 
+
+// ---------- agents ----------
+let agentTimer = null;
+async function investigate() {
+  if (agentTimer) { clearInterval(agentTimer); agentTimer = null; }
+  const sec = $("agentsec"), list = $("agentlog"); sec.hidden = false; list.replaceChildren(); $("agentverdict").textContent = "";
+  const params = {scenario: $("scenario").value, start: $("start").value, goal: $("goal").value,
+    max_depth: parseInt($("depth").value, 10), min_conf: parseFloat($("conf").value), exposure: $("expo").checked};
+  const qs = new URLSearchParams({scenario: params.scenario, start: params.start, goal: params.goal, depth: params.max_depth, min_conf: params.min_conf});
+  if (params.exposure) qs.set("exposure", "1");
+  $("reportlink").href = "/report?" + qs;
+  try {
+    const res = await api("/api/investigate", params);
+    let i = 0;
+    agentTimer = setInterval(() => {
+      if (i >= res.log.length) {
+        clearInterval(agentTimer); agentTimer = null;
+        const r = res.report;
+        $("agentverdict").textContent = `Verdict: ${r.verdict.replace("_", " ")} \u2013 combined confidence ${(r.attribution_confidence * 100).toFixed(1)}%. ${r.summary}`;
+        return;
+      }
+      const m = res.log[i++];
+      list.append(h("li", {}, h("b", {textContent: m.agent + " "}), h("span", {className: "tag", textContent: m.action}), " " + m.detail));
+      list.lastChild.scrollIntoView({block: "nearest"});
+    }, 250);
+  } catch (e) { list.append(h("li", {className: "err", textContent: e.message})); }
+}
+
 // ---------- wiring ----------
 async function init() {
   try {
@@ -499,6 +533,7 @@ async function init() {
     $("conf").oninput = () => { $("confv").textContent = parseFloat($("conf").value).toFixed(2); if (graph) applyFilter(); };
     $("expo").onchange = () => loadScenario($("scenario").value);
     $("run").onclick = run;
+    $("invest").onclick = investigate;
     document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab(b.dataset.tab); if (b.dataset.tab === "exposure") loadExposure(); }));
     initPhotoTab();
     $("reset").onclick = () => { stopPlay(); renderTo(0); };

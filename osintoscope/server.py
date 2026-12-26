@@ -3,6 +3,7 @@
 Run:  python -m osintoscope.server        ->  http://127.0.0.1:8100
 Binds to localhost only. Serves fictional/simulated scenarios; no network access, no crawling.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -11,7 +12,7 @@ from typing import Any
 
 from aiohttp import web
 
-from .agents import run_investigation
+from .agents import render_markdown, run_investigation
 from .data import list_scenarios, load_scenario_by_id, scenario_ids
 from .exposure import apply_exposure, exposure_for
 from .exposure.matcher import load_scenario as load_scenario_dict
@@ -147,7 +148,31 @@ async def api_investigate(request: web.Request) -> web.Response:
 
 
 async def api_report(request: web.Request) -> web.Response:
-    return _error(501, "report builder arrives in step D2")
+    """Report for a scenario, using its suggested start and goal unless the query says otherwise.
+
+    Query: depth, min_conf, exposure=1, start, goal, format=json|md
+    """
+    sid = request.match_info["id"]
+    _scenario_or_404(sid)
+    q = request.query
+    try:
+        depth, conf = int(q.get("depth", 6)), float(q.get("min_conf", 0.0))
+    except ValueError as exc:
+        raise ValueError("depth must be a whole number and min_conf a number") from exc
+    result = run_investigation(
+        sid, q.get("start"), q.get("goal"), depth, conf, q.get("exposure") in ("1", "true")
+    )
+    if q.get("format") == "md":
+        return web.Response(
+            text=render_markdown(result),
+            content_type="text/markdown",
+            headers={"Content-Disposition": f'attachment; filename="report_{sid}.md"'},
+        )
+    return web.json_response(result)
+
+
+async def report_page(request: web.Request) -> web.StreamResponse:
+    return web.FileResponse(STATIC / "report.html")
 
 
 async def index(request: web.Request) -> web.StreamResponse:
@@ -159,6 +184,7 @@ def create_app() -> web.Application:
     app.add_routes(
         [
             web.get("/", index),
+            web.get("/report", report_page),
             web.get("/api/algorithms", api_algorithms),
             web.get("/api/scenarios", api_scenarios),
             web.get("/api/graph/{id}", api_graph),
@@ -178,7 +204,13 @@ def create_app() -> web.Application:
 def main() -> None:
     parser = argparse.ArgumentParser(description="OSINTOSCOPE algorithm-comparison server")
     parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--open", action="store_true", help="open the page in your browser")
     args = parser.parse_args()
+    if args.open:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.0, webbrowser.open, [f"http://{HOST}:{args.port}/"]).start()
     print(f"OSINTOSCOPE on http://{HOST}:{args.port}  (Ctrl+C to stop)")
     web.run_app(create_app(), host=HOST, port=args.port, print=None)
 

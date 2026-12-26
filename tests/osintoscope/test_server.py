@@ -54,7 +54,9 @@ def test_search_and_compare():
         r = await c.post("/api/compare", json={"scenario": "fox_ring"})
         results = await r.json()
         assert len(results) == 5 and len({tuple(x["path"]) for x in results}) >= 3
-        r = await c.post("/api/search", json={"scenario": "fox_ring", "algo": "bfs", "min_conf": 0.4})
+        r = await c.post(
+            "/api/search", json={"scenario": "fox_ring", "algo": "bfs", "min_conf": 0.4}
+        )
         assert (await r.json())["hops"] == 3
 
     run(go)
@@ -90,7 +92,9 @@ def test_exposure_and_search_with_exposure():
 def test_image_upload_and_limits():
     async def go(c):
         form = FormData()
-        form.add_field("file", io.BytesIO(tiny_png()), filename="photo.png", content_type="image/png")
+        form.add_field(
+            "file", io.BytesIO(tiny_png()), filename="photo.png", content_type="image/png"
+        )
         r = await c.post("/api/image", data=form)
         body = await r.json()
         assert r.status == 200 and body["filename"] == "photo.png"
@@ -101,6 +105,17 @@ def test_image_upload_and_limits():
         info = await (await c.post("/api/image", data=form)).json()
         assert info["locations"] and info["warnings"]
         assert (await c.post("/api/image", json={})).status == 400
-        assert (await c.get("/api/report/fox_ring")).status == 501
+        report = await c.get("/api/report/fox_ring?depth=6")
+        assert report.status == 200 and (await report.json())["report"]["verdict"] == "verified"
+        md = await c.get("/api/report/lantern?format=md&depth=7&min_conf=0.4")
+        assert (
+            md.status == 200
+            and "# " in await md.text()
+            and "attachment" in md.headers["Content-Disposition"]
+        )
+        assert (await c.get("/api/report/nope")).status == 404
+        assert (await c.get("/api/report/fox_ring?depth=abc")).status == 400
+        page = await c.get("/report")
+        assert page.status == 200 and "Print" in await page.text()
 
     run(go)
