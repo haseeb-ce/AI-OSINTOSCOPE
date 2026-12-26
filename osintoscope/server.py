@@ -11,6 +11,7 @@ from typing import Any
 
 from aiohttp import web
 
+from .agents import run_investigation
 from .data import list_scenarios, load_scenario_by_id, scenario_ids
 from .exposure import apply_exposure, exposure_for
 from .exposure.matcher import load_scenario as load_scenario_dict
@@ -132,6 +133,19 @@ async def api_demo_photo(request: web.Request) -> web.Response:
     return web.Response(body=make_demo_photo(), content_type="image/jpeg")
 
 
+async def api_investigate(request: web.Request) -> web.Response:
+    data = await _body(request)
+    sid = data.get("scenario")
+    if not isinstance(sid, str):
+        raise TypeError("'scenario' is required")
+    _scenario_or_404(sid)
+    depth, conf = _limits(data)
+    result = run_investigation(
+        sid, data.get("start"), data.get("goal"), depth, conf, bool(data.get("exposure"))
+    )
+    return web.json_response(result)
+
+
 async def api_report(request: web.Request) -> web.Response:
     return _error(501, "report builder arrives in step D2")
 
@@ -150,6 +164,7 @@ def create_app() -> web.Application:
             web.get("/api/graph/{id}", api_graph),
             web.post("/api/search", api_search),
             web.post("/api/compare", api_compare),
+            web.post("/api/investigate", api_investigate),
             web.get("/api/exposure/{id}", api_exposure),
             web.post("/api/image", api_image),
             web.get("/api/demo-photo", api_demo_photo),
