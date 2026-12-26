@@ -60,6 +60,19 @@ ol.steps{padding-left:1.2rem;margin:.3rem 0}
 .err{color:var(--bad)}
 .evid{font-size:.8rem;color:var(--mute);margin:0 0 .3rem}
 input[type=range]{padding:0}
+.tabs{display:flex;gap:.3rem;margin-bottom:.6rem}
+.tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:.15rem .8rem;font-size:.85rem;margin:.3rem 0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;word-break:break-word}
+.bar{height:.9rem;border-radius:99px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%}
+.lvl-low{background:var(--ok)}.lvl-medium{background:var(--warn)}.lvl-high,.lvl-critical{background:var(--bad)}
+.card{border:1px solid var(--line);border-radius:8px;padding:.5rem .6rem;margin:.4rem 0;font-size:.85rem}
+.warnbox{border-left:4px solid var(--warn);padding:.3rem .6rem;margin:.5rem 0;font-size:.85rem;background:color-mix(in srgb,var(--warn) 10%,transparent)}
+a.lnk{color:var(--accent);cursor:pointer;text-decoration:underline}
+.hit{stroke:transparent;stroke-width:12;fill:none;cursor:pointer}
+.node{cursor:pointer}
+.node.sel circle{stroke:var(--accent);stroke-width:4}
 footer{padding:1rem;text-align:center;color:var(--mute);font-size:.8rem}
 </style>
 </head>
@@ -112,6 +125,17 @@ footer{padding:1rem;text-align:center;color:var(--mute);font-size:.8rem}
     <section id="explain">
       <h2>What this algorithm did</h2>
       <div id="explaintxt" class="mute">Nothing selected yet.</div>
+    </section>
+    <section id="details">
+      <h2>Details</h2>
+      <div class="tabs">
+        <button data-tab="evidence" class="on">Evidence</button>
+        <button data-tab="exposure">Exposure</button>
+        <button data-tab="photo">Photo</button>
+      </div>
+      <div id="tab-evidence"><span class="mute">Click a node or a link in the graph to see its evidence.</span></div>
+      <div id="tab-exposure" hidden></div>
+      <div id="tab-photo" hidden></div>
     </section>
   </div>
 </main>
@@ -191,12 +215,15 @@ function drawGraph() {
       "stroke-width": 0.8 + 3.2 * e.confidence});
     const tip = el("title", {}, `${e.kind} \u00b7 confidence ${e.confidence}\n` + (e.evidence || []).map((x) => x.label).join("; "));
     l.append(tip); eg.append(l); edgeEls[e.id] = l;
+    const hit = el("line", {class: "hit", x1: pos[e.source].x, y1: pos[e.source].y, x2: pos[e.target].x, y2: pos[e.target].y});
+    hit.onclick = () => showEdge(e); eg.append(hit);
   });
   graph.nodes.forEach((nd) => {
     const g = el("g", {class: "node", transform: `translate(${pos[nd.id].x},${pos[nd.id].y})`});
     g.append(el("circle", {r: 9, style: `stroke:${TYPE_COLOR[nd.type] || "#888"}`}));
     g.append(el("text", {x: 12, y: 4}, nd.label.length > 26 ? nd.label.slice(0, 25) + "\u2026" : nd.label));
     g.append(el("title", {}, `${nd.type}: ${nd.label}`));
+    g.onclick = () => showNode(nd.id);
     ng.append(g); nodeEls[nd.id] = g;
   });
   svg.append(eg, ng);
@@ -217,6 +244,8 @@ async function loadScenario(id) {
   $("tbl").hidden = true; $("msg").textContent = "Choose settings and press Compare algorithms.";
   $("explaintxt").textContent = "Nothing selected yet.";
   graph = await api("/api/graph/" + encodeURIComponent(id));
+  $("tab-evidence").textContent = "Click a node or a link in the graph to see its evidence.";
+  if (!$("tab-exposure").hidden) loadExposure();
   for (const sel of [$("start"), $("goal")]) {
     sel.replaceChildren();
     graph.nodes.forEach((n) => sel.append(h("option", {value: n.id, textContent: `${n.label} (${n.type})`})));
@@ -335,6 +364,129 @@ async function run() {
   } catch (e) { $("msg").textContent = e.message; $("msg").className = "err"; }
 }
 
+
+// ---------- details: evidence / exposure / photo ----------
+function tab(name) {
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  for (const t of ["evidence", "exposure", "photo"]) $("tab-" + t).hidden = t !== name;
+}
+function kv(obj) {
+  const dl = h("dl", {className: "kv"});
+  for (const k in obj) { dl.append(h("dt", {textContent: k}), h("dd", {textContent: typeof obj[k] === "object" ? JSON.stringify(obj[k]) : String(obj[k])})); }
+  return dl;
+}
+function evidenceList(list) {
+  const box = h("div", {});
+  (list || []).forEach((ev) => box.append(h("div", {className: "card"}, h("b", {textContent: ev.label || "evidence"}),
+    h("div", {textContent: ev.detail || ""}), h("div", {className: "mute", textContent: "source: " + (ev.source || "unknown")}))));
+  if (!(list || []).length) box.append(h("span", {className: "mute", textContent: "No evidence recorded."}));
+  return box;
+}
+function selectGraphItem(nodeId) {
+  Object.values(nodeEls).forEach((g) => g.classList.remove("sel"));
+  if (nodeId && nodeEls[nodeId]) nodeEls[nodeId].classList.add("sel");
+}
+function showEdge(e) {
+  tab("evidence"); selectGraphItem(null);
+  const box = $("tab-evidence"); box.replaceChildren();
+  box.append(h("p", {}, h("b", {textContent: `${labelOf(e.source)} \u2194 ${labelOf(e.target)}`})));
+  box.append(kv({"link type": e.kind, confidence: e.confidence, "cost (-ln conf)": (-Math.log(e.confidence)).toFixed(3)}));
+  box.append(evidenceList(e.evidence));
+}
+function showNode(id) {
+  tab("evidence"); selectGraphItem(id);
+  const n = graph.nodes.find((x) => x.id === id), box = $("tab-evidence"); box.replaceChildren();
+  box.append(h("p", {}, h("b", {textContent: n.label}), " ", h("span", {className: "tag", textContent: n.type})));
+  if (n.attrs && Object.keys(n.attrs).length) box.append(kv(n.attrs));
+  const links = graph.edges.filter((e) => e.source === id || e.target === id);
+  box.append(h("p", {className: "mute", textContent: `${links.length} link(s):`}));
+  links.forEach((e) => {
+    const other = e.source === id ? e.target : e.source;
+    const a = h("a", {className: "lnk", textContent: `${labelOf(other)}`});
+    a.onclick = () => showEdge(e);
+    box.append(h("div", {className: "evid"}, a, ` \u2013 ${e.kind}, confidence ${e.confidence}`));
+  });
+}
+
+async function loadExposure() {
+  const box = $("tab-exposure"); box.replaceChildren(h("span", {className: "mute", textContent: "Checking the simulated dataset\u2026"}));
+  try {
+    const r = await api("/api/exposure/" + encodeURIComponent($("scenario").value));
+    box.replaceChildren();
+    box.append(h("div", {className: "warnbox", textContent: r.dataset.notice}));
+    box.append(h("p", {}, h("b", {textContent: `Exposure score ${r.score}/100 \u2013 ${r.level}`})));
+    const bar = h("div", {className: "bar"}); const fill = h("i", {className: "lvl-" + r.level}); fill.style.width = r.score + "%"; bar.append(fill);
+    box.append(bar);
+    box.append(h("p", {className: "mute", textContent: `Checked ${Object.entries(r.indicators).map(([k, v]) => v + " " + k + (v === 1 ? "" : "s")).join(", ")} against ${r.dataset.sources} simulated sources.`}));
+    r.findings.forEach((f) => {
+      const c = h("div", {className: "card"});
+      c.append(h("b", {textContent: f.indicator}), " ", h("span", {className: "tag", textContent: f.match + (f.possible ? " (possible)" : "")}));
+      c.append(h("div", {textContent: `${f.source_name} \u00b7 ${f.date} \u00b7 severity ${f.severity}/5 \u00b7 confidence ${f.confidence}`}));
+      c.append(h("div", {className: "mute", textContent: "fields listed: " + f.data_classes.join(", ")}));
+      box.append(c);
+    });
+    if (!r.findings.length) box.append(h("p", {textContent: "No matches in the simulated dataset."}));
+    box.append(h("h2", {textContent: "What to do", style: "margin-top:.8rem"}));
+    const ul = h("ul", {}); r.recommendations.forEach((t) => ul.append(h("li", {textContent: t}))); box.append(ul);
+    box.append(h("p", {className: "mute", textContent: r.disclaimer}));
+  } catch (e) { box.replaceChildren(h("span", {className: "err", textContent: e.message})); }
+}
+
+function drawMap(loc) {
+  const W = 360, H = 180, svg = el("svg", {viewBox: `0 0 ${W} ${H}`, style: "height:auto;max-height:200px"});
+  svg.append(el("rect", {x: 0, y: 0, width: W, height: H, fill: "none"}));
+  for (let lon = -180; lon <= 180; lon += 30) { const x = (lon + 180) / 360 * W; svg.append(el("line", {x1: x, y1: 0, x2: x, y2: H, stroke: "var(--line)"})); }
+  for (let lat = -90; lat <= 90; lat += 30) { const y = (90 - lat) / 180 * H; svg.append(el("line", {x1: 0, y1: y, x2: W, y2: y, stroke: "var(--line)"})); }
+  loc.forEach((l) => {
+    const x = (l.lon + 180) / 360 * W, y = (90 - l.lat) / 180 * H;
+    svg.append(el("circle", {cx: x, cy: y, r: 5, fill: "var(--bad)"}));
+    svg.append(el("text", {x: Math.min(x + 8, W - 70), y: y + 4, style: "font-size:10px;fill:var(--ink)"}, l.label));
+  });
+  return svg;
+}
+function renderPhoto(r) {
+  const box = $("tab-photo"); const out = h("div", {id: "photoout"}); box.querySelector("#photoout")?.remove();
+  out.append(h("p", {}, h("b", {textContent: r.filename}), " ", h("span", {className: "tag", textContent: r.format})));
+  r.warnings.forEach((w) => out.append(h("div", {className: "warnbox", textContent: w})));
+  const m = r.metadata, info = {};
+  if (m.camera) info.camera = Object.values(m.camera).filter(Boolean).join(" ");
+  if (r.warnings.length === 0) info.privacy = "no sensitive metadata found";
+  if (m.taken) info.taken = m.taken;
+  if (m.size) info.size = `${m.size.width} x ${m.size.height}`;
+  info["perceptual hash"] = r.hash.dhash || r.hash.note;
+  if (r.text && r.text.text) info["text in image"] = r.text.text; else if (r.text && !r.text.available) info.OCR = "not installed (optional)";
+  out.append(kv(info));
+  out.append(h("p", {}, h("b", {textContent: "Location candidates"})));
+  if (!r.locations.length) out.append(h("p", {className: "mute", textContent: "None found. No GPS metadata and no known place names in the text."}));
+  else {
+    r.locations.forEach((l) => out.append(h("div", {className: "card"}, h("b", {textContent: l.label}),
+      ` \u2013 ${l.source}, confidence ${l.confidence}`, h("div", {className: "mute", textContent: l.detail}))));
+    out.append(drawMap(r.locations));
+    out.append(h("p", {className: "mute", textContent: "Plain latitude/longitude plot (no map tiles are downloaded)."}));
+  }
+  out.append(h("p", {className: "mute", textContent: "No face recognition is performed. Candidates come only from metadata and place names."}));
+  box.append(out);
+}
+async function sendPhoto(blob, name) {
+  const box = $("tab-photo"); box.querySelector("#photoout")?.remove();
+  box.append(h("div", {id: "photoout", className: "mute", textContent: "Analysing\u2026"}));
+  try {
+    const fd = new FormData(); fd.append("file", blob, name);
+    const resp = await fetch("/api/image", {method: "POST", body: fd}), data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || "upload failed");
+    renderPhoto(data);
+  } catch (e) { box.querySelector("#photoout").replaceChildren(h("span", {className: "err", textContent: e.message})); }
+}
+function initPhotoTab() {
+  const box = $("tab-photo");
+  box.append(h("div", {className: "warnbox", textContent: "Use only your own photos or the fictional demo photo. Nothing is uploaded anywhere: the file goes to this program on your own computer."}));
+  const file = h("input", {type: "file", accept: "image/*"});
+  file.onchange = () => { if (file.files[0]) sendPhoto(file.files[0], file.files[0].name); };
+  const demo = h("button", {textContent: "Use fictional demo photo"});
+  demo.onclick = async () => { const r = await fetch("/api/demo-photo"); sendPhoto(await r.blob(), "demo.jpg"); };
+  box.append(h("div", {className: "row"}, file, demo));
+}
+
 // ---------- wiring ----------
 async function init() {
   try {
@@ -347,6 +499,8 @@ async function init() {
     $("conf").oninput = () => { $("confv").textContent = parseFloat($("conf").value).toFixed(2); if (graph) applyFilter(); };
     $("expo").onchange = () => loadScenario($("scenario").value);
     $("run").onclick = run;
+    document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab(b.dataset.tab); if (b.dataset.tab === "exposure") loadExposure(); }));
+    initPhotoTab();
     $("reset").onclick = () => { stopPlay(); renderTo(0); };
     $("step").onclick = () => { stopPlay(); renderTo(stepIdx + 1); };
     $("end").onclick = () => { stopPlay(); if (picked) renderTo(picked.trace.length); };

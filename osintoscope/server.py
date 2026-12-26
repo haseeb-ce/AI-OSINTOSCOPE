@@ -15,6 +15,7 @@ from .data import list_scenarios, load_scenario_by_id, scenario_ids
 from .exposure import apply_exposure, exposure_for
 from .exposure.matcher import load_scenario as load_scenario_dict
 from .imaging.analyze import MAX_BYTES, analyze_image
+from .imaging.demo import make_demo_photo
 from .models import Graph, GraphError
 from .search.runner import ALGORITHM_INFO, ALGORITHMS, compare, search
 
@@ -126,6 +127,11 @@ async def api_image(request: web.Request) -> web.Response:
     return web.json_response(analyze_image(bytes(data), field.filename))
 
 
+async def api_demo_photo(request: web.Request) -> web.Response:
+    """A generated FICTIONAL photo with invented EXIF, so the demo never needs a real person's picture."""
+    return web.Response(body=make_demo_photo(), content_type="image/jpeg")
+
+
 async def api_report(request: web.Request) -> web.Response:
     return _error(501, "report builder arrives in step D2")
 
@@ -146,6 +152,7 @@ def create_app() -> web.Application:
             web.post("/api/compare", api_compare),
             web.get("/api/exposure/{id}", api_exposure),
             web.post("/api/image", api_image),
+            web.get("/api/demo-photo", api_demo_photo),
             web.get("/api/report/{id}", api_report),
             web.static("/static", STATIC),
         ]

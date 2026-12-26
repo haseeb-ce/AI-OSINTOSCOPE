@@ -94,6 +94,12 @@ def test_image_upload_and_limits():
         r = await c.post("/api/image", data=form)
         body = await r.json()
         assert r.status == 200 and body["filename"] == "photo.png"
+        demo = await c.get("/api/demo-photo")
+        assert demo.status == 200
+        form = FormData()
+        form.add_field("file", io.BytesIO(await demo.read()), filename="demo.jpg")
+        info = await (await c.post("/api/image", data=form)).json()
+        assert info["locations"] and info["warnings"]
         assert (await c.post("/api/image", json={})).status == 400
         assert (await c.get("/api/report/fox_ring")).status == 501
 
